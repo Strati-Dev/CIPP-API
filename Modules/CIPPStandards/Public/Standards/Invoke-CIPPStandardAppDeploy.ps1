@@ -220,7 +220,7 @@ function Invoke-CIPPStandardAppDeploy {
                             continue
                         }
 
-                        $PropertiesToRemove = @('appId', 'id', 'createdDateTime', 'deletedDateTime', 'createdByAppId', 'publisherDomain', 'servicePrincipalLockConfiguration', 'identifierUris', 'applicationIdUris')
+                        $PropertiesToRemove = @('appId', 'id', 'createdDateTime', 'deletedDateTime', 'createdByAppId', 'publisherDomain', 'servicePrincipalLockConfiguration', 'identifierUris', 'applicationIdUris', 'signInActivity', 'lastSignInDateTime', 'daysSinceLastSignIn', 'lastCredentialSignInDateTime', 'unusedCredentialCount', 'credentialUse')
 
                         # Strip tenant-specific data that might cause conflicts
                         $CleanManifest = $ApplicationManifest | ConvertTo-Json -Depth 10 | ConvertFrom-Json
@@ -236,6 +236,7 @@ function Invoke-CIPPStandardAppDeploy {
                                 # Create service principal for the application
                                 $ServicePrincipalBody = @{
                                     appId = $CreatedApp.appId
+                                    tags  = @('WindowsAzureActiveDirectoryIntegratedApp')
                                 } | ConvertTo-Json
 
                                 $ServicePrincipal = New-GraphPostRequest -uri 'https://graph.microsoft.com/beta/servicePrincipals' -type POST -tenantid $Tenant -body $ServicePrincipalBody
@@ -259,7 +260,7 @@ function Invoke-CIPPStandardAppDeploy {
                         $AppId = $TemplateData.AppId
                         if ($AppId -notin $AppExists.appId) {
                             Write-Information "Adding $AppId to tenant $Tenant."
-                            $PostResults = New-GraphPostRequest 'https://graph.microsoft.com/beta/servicePrincipals' -type POST -tenantid $Tenant -body "{ `"appId`": `"$AppId`" }"
+                            $PostResults = New-GraphPostRequest 'https://graph.microsoft.com/beta/servicePrincipals' -type POST -tenantid $Tenant -body (@{ appId = $AppId; tags = @('WindowsAzureActiveDirectoryIntegratedApp') } | ConvertTo-Json -Compress)
                             Write-LogMessage -message "Added $AppId to tenant $Tenant" -tenant $Tenant -API 'Standards' -sev Info
                         }
 
@@ -297,9 +298,7 @@ function Invoke-CIPPStandardAppDeploy {
     }
 
     if ($Settings.report -eq $true) {
-        $StateIsCorrect = $MissingApps.Count -eq 0 ? $true : @{ 'Missing Apps' = $MissingApps -join ',' }
         Set-CIPPStandardsCompareField -FieldName 'standards.AppDeploy' -CurrentValue $CurrentValue -ExpectedValue $ExpectedValue -TenantFilter $tenant
-        Add-CIPPBPAField -FieldName 'AppDeploy' -FieldValue $StateIsCorrect -StoreAs bool -Tenant $tenant
     }
 
 }
